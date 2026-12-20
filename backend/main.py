@@ -4,7 +4,7 @@ import os
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -67,11 +67,11 @@ def health():
 
 @app.post("/api/describe")
 @limiter.limit("10/minute")
-def describe(request: DescribeRequest, request_context=None):
+def describe(request: Request, payload: DescribeRequest):
     if client is None:
         raise HTTPException(status_code=503, detail="The AI service is not configured. Add GEMINI_API_KEY to the backend environment.")
     try:
-        raw = request.image_base64
+        raw = payload.image_base64
         if "," in raw and raw.lstrip().startswith("data:"):
             raw = raw.split(",", 1)[1]
         image_bytes = base64.b64decode(raw, validate=True)
@@ -87,8 +87,8 @@ def describe(request: DescribeRequest, request_context=None):
         "or visual-only references such as 'as shown below'. Never claim certainty when the image is unclear. "
         "Do not claim that a route is safe, that an object is safe to touch or consume, or that a person is a specific individual. "
         "Do not invent details. State uncertainty clearly. Do not provide medical diagnosis. "
-        f"{PROMPTS[request.mode]} {DETAIL[request.detail]} "
-        + (f"The user's follow-up question is: {request.question}. Answer it using only what can reasonably be seen in this image." if request.question else "")
+        f"{PROMPTS[payload.mode]} {DETAIL[payload.detail]} "
+        + (f"The user's follow-up question is: {payload.question}. Answer it using only what can reasonably be seen in this image." if request.question else "")
     )
 
     try:
