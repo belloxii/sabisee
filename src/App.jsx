@@ -156,7 +156,7 @@ export default function App() {
         const isHtml = /^\s*<!doctype html|^\s*<html/i.test(responseText);
         if (isHtml) {
           throw new Error(
-            `SabiSee's API returned a webpage instead of data (HTTP ${response.status}). The deployed /api/describe endpoint is not being reached. Please check that the latest backend deployment has finished.`
+            `SabiSee's API returned a webpage instead of data (HTTP ${response.status}). The /api/describe function is not being reached. Please check your Netlify Functions deployment and redirects.`
           );
         }
         throw new Error(`The server returned an unreadable response (HTTP ${response.status}). Please try again.`);
