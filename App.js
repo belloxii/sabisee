@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text,
-  View, useWindowDimensions
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text,
+  View
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
@@ -29,8 +29,6 @@ export default function App() {
   const [lastMode, setLastMode] = useState("scene");
   const [detail, setDetail] = useState("balanced");
   const [fontScale, setFontScale] = useState(1);
-  const [imageAvailable, setImageAvailable] = useState(false);
-  const { width } = useWindowDimensions();
 
   const speak = useCallback((message) => {
     Speech.stop();
@@ -63,7 +61,6 @@ export default function App() {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.65, base64: true, skipProcessing: true });
       if (!photo?.base64) throw new Error("The camera could not capture an image. Please try again.");
       latestImage.current = photo.base64;
-      setImageAvailable(true);
       const response = await fetch(`${API_URL.replace(/\/$/, "")}/api/describe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
