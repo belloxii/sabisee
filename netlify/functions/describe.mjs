@@ -138,6 +138,7 @@ export async function handler(event) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
     let upstream;
     let result = {};
+    let receivedJson = false;
     // Retry a single time for transient Gemini/server gateway failures.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       upstream = await fetch(endpoint, {
@@ -151,8 +152,10 @@ export async function handler(event) {
       const responseText = await upstream.text();
       try {
         result = JSON.parse(responseText);
+        receivedJson = true;
       } catch {
         result = {};
+        receivedJson = false;
         console.error("[SabiSee] Gemini returned a non-JSON response", {
           status: upstream.status,
           contentType: upstream.headers.get("content-type") || "unknown",
@@ -175,6 +178,13 @@ export async function handler(event) {
         diagnosticCode: diagnostic.code
       });
       return json(diagnostic.code === "GEMINI_QUOTA_ERROR" ? 429 : 502, diagnostic);
+    }
+
+    if (!receivedJson) {
+      return json(502, {
+        code: "GEMINI_NON_JSON_RESPONSE",
+        detail: "Gemini or an upstream gateway returned a webpage instead of an AI response. Please try again; if it continues, check the Netlify function logs."
+      });
     }
 
     const description = (result.candidates?.[0]?.content?.parts || [])
