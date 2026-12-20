@@ -153,8 +153,11 @@ export default function App() {
 
   const askToStart = useCallback(() => {
     setCurrentStage("confirm");
-    speak(START_QUESTION, () => startListening());
-  }, [setCurrentStage, speak, startListening]);
+    speak(START_QUESTION, () => {
+      playReadyBeep();
+      startListening();
+    });
+  }, [playReadyBeep, setCurrentStage, speak, startListening]);
 
   const startScanning = useCallback(() => {
     startListening();
