@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const GREETING = "Welcome to SabiSee. You can speak to me or tap anywhere to start.";
+const GREETING = "Welcome to SabiSee.";
+const START_QUESTION = "Do you want to start SabiSee now? Say yes, or tap anywhere to begin.";
 const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it.";
 const NEXT_CAPTURE = "I'm listening. Point your camera somewhere else and say describe this, read this, or ask me a question. You can also tap anywhere.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -110,6 +111,16 @@ export default function App() {
     }
   }, [setCurrentStage, speak]);
 
+  const askToStart = useCallback(() => {
+    setCurrentStage("confirm");
+    speak(START_QUESTION, () => startListening());
+  }, [setCurrentStage, speak, startListening]);
+
+  const startScanning = useCallback(() => {
+    startListening();
+    startCamera();
+  }, [startCamera, startListening]);
+
   const captureAndDescribe = useCallback(async (mode = "scene", question = "") => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -172,8 +183,20 @@ export default function App() {
       else speak("I haven't described anything yet. Say describe this.");
       return;
     }
-    if (stageRef.current === "welcome" || stageRef.current === "error") {
-      startCamera();
+    if (stageRef.current === "welcome") {
+      askToStart();
+      return;
+    }
+    if (stageRef.current === "confirm") {
+      if (/^(yes|yeah|yep|sure|okay|ok|start|let's go|lets go)$/i.test(command) || /\b(yes|start sabi ?see|let me start)\b/i.test(command)) {
+        startScanning();
+      } else if (/^(no|not now|cancel)$/i.test(command)) {
+        speak("Okay. I'll wait. Say yes or tap anywhere whenever you're ready.");
+      }
+      return;
+    }
+    if (stageRef.current === "error") {
+      startScanning();
       return;
     }
     if (stageRef.current !== "ready" || busyRef.current) return;
@@ -191,7 +214,7 @@ export default function App() {
     } else {
       speak("You can say describe this, read this, find an object, or ask me what is in front of you.");
     }
-  }, [captureAndDescribe, speak, startCamera, startListening, stopListening]);
+  }, [askToStart, captureAndDescribe, speak, startCamera, startListening, startScanning, stopListening]);
 
   useEffect(() => {
     if (!SpeechRecognition) {
@@ -245,49 +268,38 @@ export default function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const greeting = new SpeechSynthesisUtterance(GREETING);
-      greeting.lang = "en-NG";
-      greeting.rate = 0.94;
-      greeting.pitch = 1;
-      greeting.onend = () => { greetingSpokenRef.current = true; };
-      window.speechSynthesis.speak(greeting);
+      speak(GREETING, () => {
+        greetingSpokenRef.current = true;
+        askToStart();
+      });
     }, 350);
     return () => {
       window.clearTimeout(timer);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       window.speechSynthesis?.cancel();
     };
-  }, []);
+  }, [askToStart, speak]);
 
   const handleTap = useCallback(() => {
     const current = stageRef.current;
     if (current === "welcome") {
-      // If autoplay was blocked, the first user gesture unlocks speech.
-      // Speak the greeting before opening the camera so the camera-ready
-      // announcement does not interrupt the welcome message.
-      const begin = () => {
-        startListening();
-        startCamera();
-      };
-      if (!greetingSpokenRef.current && "speechSynthesis" in window) {
-        speak(GREETING, begin);
-      } else {
-        begin();
-      }
+      // If launch speech was blocked, the first gesture unlocks the welcome
+      // and spoken confirmation. It does not skip the confirmation step.
+      speak(GREETING, () => {
+        greetingSpokenRef.current = true;
+        askToStart();
+      });
       return;
     }
-    if (current === "error") {
-      startListening();
-      startCamera();
+    if (current === "confirm" || current === "error") {
+      startScanning();
       return;
     }
     if (current === "ready" && !busyRef.current) {
       startListening();
       captureAndDescribe("scene");
     }
-  }, [captureAndDescribe, startCamera, startListening]);
+  }, [askToStart, captureAndDescribe, speak, startScanning]);
 
   const handleKeyDown = (event) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -305,7 +317,7 @@ export default function App() {
       onKeyDown={handleKeyDown}
       role="application"
       tabIndex={0}
-      aria-label="SabiSee visual assistant. Speak a command or tap anywhere to start, capture, and hear a description."
+      aria-label="SabiSee visual assistant. Hear the welcome, say yes or tap to open the scanner, then speak or tap to describe what the camera sees."
     >
       <video ref={videoRef} className={`live-camera ${isCameraActive ? "live-camera--visible" : ""}`} autoPlay muted playsInline aria-hidden="true" />
       <div className="camera-shade" aria-hidden="true" />
@@ -322,7 +334,7 @@ export default function App() {
         {!voiceAvailable && <p className="sub-status">Voice commands aren't supported here. You can still tap anywhere.</p>}
         <div className="tap-indicator" aria-hidden="true">
           <span className={stage === "analyzing" || stage === "starting" ? "pulse pulse--active" : "pulse"} />
-          <span>{stage === "welcome" ? "SPEAK OR TAP TO BEGIN" : stage === "ready" ? (listening ? "LISTENING · OR TAP TO CAPTURE" : "TAP ANYWHERE TO CAPTURE") : stage === "analyzing" ? "UNDERSTANDING" : stage === "narrating" ? "SPEAKING" : stage === "starting" ? "OPENING CAMERA" : "SPEAK OR TAP TO TRY AGAIN"}</span>
+          <span>{stage === "welcome" ? "WELCOME" : stage === "confirm" ? "SAY YES OR TAP TO START" : stage === "ready" ? (listening ? "LISTENING · OR TAP TO CAPTURE" : "TAP ANYWHERE TO CAPTURE") : stage === "analyzing" ? "UNDERSTANDING" : stage === "narrating" ? "SPEAKING" : stage === "starting" ? "OPENING CAMERA" : "SPEAK OR TAP TO TRY AGAIN"}</span>
         </div>
         <p className="accessibility-note">Speak naturally or tap anywhere. SabiSee is here to help you understand what you see.</p>
       </div>
