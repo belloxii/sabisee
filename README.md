@@ -2,7 +2,7 @@
 
 **Sabisee is an AI-powered visual assistant that turns a smartphone camera into eyes for people who are blind or visually impaired.**
 
-SabiSee helps blind and visually impaired people access visual information through spoken descriptions. This repository contains a mobile-first React web application and a FastAPI backend powered by Gemini multimodal AI.
+SabiSee helps blind and visually impaired people access visual information through spoken descriptions. This repository contains a mobile-first React web application and a FastAPI backend powered by Gemini multimodal AI. Both are built and deployed together as one web service.
 
 ## Web MVP
 
@@ -23,10 +23,13 @@ SabiSee helps blind and visually impaired people access visual information throu
 - **Frontend:** React 18, Vite, Lucide icons, browser MediaDevices and Web Speech APIs
 - **AI API:** FastAPI and Google GenAI SDK
 - **Vision model:** Gemini 2.5 Flash (configurable on the server)
+- **Deployment:** One Docker image, one web service, one origin. FastAPI serves the built frontend and API routes.
 
 ## Run locally
 
-### 1. Start the backend
+### 1. Configure the backend
+
+From the repository root:
 
 ```bash
 cd backend
@@ -35,36 +38,43 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 # Copy .env.example to .env and set GEMINI_API_KEY
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 2. Start the web frontend
+### 2. Start the backend
 
-In a second terminal, from the repository root:
+The API serves the production frontend when the frontend has been built into `backend/frontend_dist`. For local frontend development, run Vite separately and use its dev-server proxy only if one is configured; otherwise build the frontend and copy its `dist` output into `backend/frontend_dist`.
+
+### 3. Build and run the complete application with Docker
+
+From the repository root:
 
 ```bash
-npm install
-# Copy .env.example to .env
-npm run dev
+docker build -t sabisee .
+docker run --rm -p 8000:8000 --env-file backend/.env sabisee
 ```
 
-Open the local Vite URL printed in the terminal (usually http://localhost:5173).
+Open http://localhost:8000. The same origin serves the UI, `/health`, and `/api/describe`.
 
-Set `VITE_API_URL` in the root `.env` to the backend URL. Restart Vite after changing environment variables.
+## Environment variables
+
+Set these on the single deployment service:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Yes | Server-side Google Gemini API key. Never expose it in frontend variables. |
+| `GEMINI_MODEL` | No | Gemini model name; defaults to `gemini-2.5-flash`. |
+
+There is no `VITE_API_URL` or `ALLOWED_ORIGINS` in the unified same-origin deployment. The frontend calls relative paths (`/health` and `/api/describe`).
+
+## Deploy as one service
+
+Deploy this repository as a Docker web service using the repository root as the Docker build context and the root `Dockerfile`. Configure the service to listen on the platform-provided `PORT` (the Dockerfile defaults to 8000) and add `GEMINI_API_KEY` as a secret environment variable. Add `GEMINI_MODEL` only if you want to override the default.
 
 ## Camera and microphone permissions
 
 Camera access requires HTTPS in deployed environments (localhost is allowed for development). On a phone, open the deployed HTTPS site and allow camera access. The app requests the rear-facing camera when available.
 
 Voice input uses the browser Speech Recognition API, which is not supported consistently across browsers. Chrome on Android is a practical first test target. Typed follow-up questions remain available. Text-to-speech uses the browser Speech Synthesis API.
-
-## Deployment
-
-- Deploy the frontend to Vercel or another static hosting provider.
-- Deploy the FastAPI backend to a Python-capable host.
-- Set `VITE_API_URL` to the public HTTPS backend URL when building the frontend.
-- Set backend `ALLOWED_ORIGINS` to the exact deployed frontend origin(s), comma-separated.
-- Keep `GEMINI_API_KEY` only in the backend environment; never expose it as a frontend variable.
 
 ## Accessibility and safety
 
