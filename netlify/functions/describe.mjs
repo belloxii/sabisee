@@ -125,28 +125,44 @@ export async function handler(event) {
   ].filter(Boolean).join(" ");
 
   try {
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`,
-      {
+    const requestBody = JSON.stringify({
+      contents: [{
+        role: "user",
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType, data: imageData } }
+        ]
+      }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
+    });
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
+    let upstream;
+    let result = {};
+    // Retry a single time for transient Gemini/server gateway failures.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      upstream = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey
         },
-        body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [
-              { text: prompt },
-              { inlineData: { mimeType, data: imageData } }
-            ]
-          }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
-        })
+        body: requestBody
+      });
+      const responseText = await upstream.text();
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        result = {};
+        console.error("[SabiSee] Gemini returned a non-JSON response", {
+          status: upstream.status,
+          contentType: upstream.headers.get("content-type") || "unknown",
+          model: MODEL
+        });
       }
-    );
+      if (upstream.ok || ![500, 502, 503, 504].includes(upstream.status) || attempt === 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
 
-    const result = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       const providerMessage = result?.error?.message || "";
       const diagnostic = classifyProviderError(upstream.status, providerMessage);
