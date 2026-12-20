@@ -65,7 +65,10 @@ export default function App() {
       const text = "Camera access is not available in this browser. Please open SabiSee using a modern browser and a secure connection.";
       setCameraError(text);
       setCurrentStage("error");
-      speak(text);
+      if (afterGreeting) {
+        pendingSpeechRef.current = text;
+        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(text); }
+      } else speak(text);
       return;
     }
 
