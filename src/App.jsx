@@ -20,6 +20,7 @@ export default function App() {
   const recognitionRef = useRef(null);
   const latestImageRef = useRef(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [hasCaptured, setHasCaptured] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -133,6 +134,7 @@ export default function App() {
     try {
       const image = captureImage();
       latestImageRef.current = image;
+      setHasCaptured(true);
       const response = await fetch(`${API_URL}/api/describe`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: image, mode, detail })
@@ -236,7 +238,7 @@ export default function App() {
           </div></div>
           <div className="voice-card">
             <div className="voice-heading"><div className="voice-icon"><Mic size={18}/></div><div><strong>Ask a follow-up</strong><span>Ask about the image you just captured.</span></div></div>
-            <div className="voice-actions"><button onClick={startListening} disabled={busy || listening || !latestImageRef.current} className="listen-button"><Mic size={17}/>{listening ? "Listening…" : "Ask by voice"}</button><form onSubmit={submitQuestion}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Or type a question…" aria-label="Type a follow-up question"/><button type="submit" disabled={!question.trim() || busy} aria-label="Send question">Ask</button></form></div>
+            <div className="voice-actions"><button onClick={startListening} disabled={busy || listening || !hasCaptured} className="listen-button"><Mic size={17}/>{listening ? "Listening…" : "Ask by voice"}</button><form onSubmit={submitQuestion}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Or type a question…" aria-label="Type a follow-up question"/><button type="submit" disabled={!question.trim() || busy} aria-label="Send question">Ask</button></form></div>
             <p className="voice-note">Voice input availability depends on your browser. Chrome on Android is recommended for testing.</p>
           </div>
         </div>
