@@ -5,7 +5,8 @@ export async function handler() {
     body: JSON.stringify({
       status: "ok",
       service: "sabisee-netlify-functions",
-      ai_configured: Boolean(process.env.GEMINI_API_KEY)
+      ai_configured: Boolean(process.env.GEMINI_API_KEY),
+      model: process.env.GEMINI_MODEL || "gemini-3.8-flash"
     })
   };
 }
