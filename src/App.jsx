@@ -68,13 +68,6 @@ export default function App() {
     }
   }, []);
 
-  const announceReady = useCallback(() => {
-    speak(NEXT_CAPTURE, () => {
-      playReadyBeep();
-      startListening();
-    });
-  }, [playReadyBeep, speak, startListening]);
-
   const stopListening = useCallback(() => {
     listeningWantedRef.current = false;
     setListening(false);
@@ -106,6 +99,13 @@ export default function App() {
     utterance.onerror = finish;
     window.speechSynthesis.speak(utterance);
   }, [startListening]);
+
+  const announceReady = useCallback(() => {
+    speak(NEXT_CAPTURE, () => {
+      playReadyBeep();
+      startListening();
+    });
+  }, [playReadyBeep, speak, startListening]);
 
   const startCamera = useCallback(async () => {
     if (streamRef.current) {
