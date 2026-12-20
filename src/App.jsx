@@ -1,54 +1,248 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const GREETING = "Welcome to SabiSee. Click anywhere to start.";
-const CAMERA_READY = "Your camera is open. Point it at any object and tap anywhere on the screen.";
-const NEXT_CAPTURE = "Tap anywhere to capture another thing.";
+const GREETING = "Welcome to SabiSee. You can speak to me or tap anywhere to start.";
+const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it.";
+const NEXT_CAPTURE = "I'm listening. Point your camera somewhere else and say describe this, read this, or ask me a question. You can also tap anywhere.";
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const recognitionRef = useRef(null);
   const utteranceRef = useRef(null);
-  const greetingActiveRef = useRef(false);
-  const pendingSpeechRef = useRef("");
+  const listeningWantedRef = useRef(false);
   const busyRef = useRef(false);
   const stageRef = useRef("welcome");
+  const lastImageRef = useRef("");
+  const lastDescriptionRef = useRef("");
   const [stage, setStage] = useState("welcome");
   const [message, setMessage] = useState(GREETING);
   const [cameraError, setCameraError] = useState("");
-  const [lastDescription, setLastDescription] = useState("");
+  const [voiceAvailable, setVoiceAvailable] = useState(Boolean(SpeechRecognition));
+  const [listening, setListening] = useState(false);
 
   const setCurrentStage = useCallback((next) => {
     stageRef.current = next;
     setStage(next);
   }, []);
 
+  const startListening = useCallback(() => {
+    const recognition = recognitionRef.current;
+    if (!recognition || listeningWantedRef.current) return;
+    listeningWantedRef.current = true;
+    try {
+      recognition.start();
+    } catch {
+      // The browser may already be starting the recognition service.
+    }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    listeningWantedRef.current = false;
+    setListening(false);
+    try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
+  }, []);
+
   const speak = useCallback((text, onEnd) => {
     setMessage(text);
+    // Pause recognition while SabiSee speaks so it does not interpret its own voice as a command.
+    try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
     if (!("speechSynthesis" in window)) {
       onEnd?.();
+      if (listeningWantedRef.current) startListening();
       return;
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-NG";
-    utterance.rate = 0.92;
+    utterance.rate = 0.94;
     utterance.pitch = 1;
     utteranceRef.current = utterance;
-    utterance.onend = () => {
+    const finish = () => {
       if (utteranceRef.current === utterance) utteranceRef.current = null;
       onEnd?.();
+      if (listeningWantedRef.current) startListening();
     };
-    utterance.onerror = () => {
-      if (utteranceRef.current === utterance) utteranceRef.current = null;
-      onEnd?.();
-    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
     window.speechSynthesis.speak(utterance);
-  }, []);
+  }, [startListening]);
+
+  const startCamera = useCallback(async () => {
+    if (streamRef.current) {
+      setCurrentStage("ready");
+      speak(CAMERA_READY);
+      return;
+    }
+    setCurrentStage("starting");
+    setCameraError("");
+    setMessage("Opening your camera. Please allow camera access if your browser asks.");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      const text = "Camera access is unavailable. Please use a modern browser and a secure connection.";
+      setCameraError(text);
+      setCurrentStage("error");
+      speak(text);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCurrentStage("ready");
+      speak(CAMERA_READY);
+    } catch (error) {
+      const text = error?.name === "NotAllowedError"
+        ? "Camera permission was not allowed. Please enable camera access in your browser settings and try again."
+        : error?.name === "NotFoundError"
+          ? "I couldn't find a camera on this device."
+          : "I couldn't open the camera. Please check your camera permission and try again.";
+      setCameraError(text);
+      setCurrentStage("error");
+      speak(text);
+    }
+  }, [setCurrentStage, speak]);
+
+  const captureAndDescribe = useCallback(async (mode = "scene", question = "") => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (busyRef.current) return;
+    if (!video || !canvas || !video.videoWidth) {
+      speak("The camera is still getting ready. Please wait a moment and try again.");
+      return;
+    }
+    busyRef.current = true;
+    setCurrentStage("analyzing");
+    setMessage("Looking at the image and preparing your answer.");
+    try {
+      let image = lastImageRef.current;
+      // A fresh capture is used for new visual commands; follow-up questions reuse the last image.
+      if (!question || !image) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        image = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+        lastImageRef.current = image;
+      }
+      const response = await fetch("/api/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_base64: image, mode, detail: "balanced", question })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "I couldn't understand that image. Please try again.");
+      const description = data.description || "I couldn't identify enough detail in that picture. Please point your camera more directly.";
+      lastDescriptionRef.current = description;
+      setCurrentStage("narrating");
+      speak(description, () => {
+        setCurrentStage("ready");
+        speak(NEXT_CAPTURE);
+      });
+    } catch (error) {
+      setCurrentStage("ready");
+      speak(error?.message || "Something went wrong. Please try again.", () => speak(NEXT_CAPTURE));
+    } finally {
+      busyRef.current = false;
+    }
+  }, [setCurrentStage, speak]);
+
+  const handleVoiceCommand = useCallback((transcript) => {
+    const command = transcript.toLowerCase().trim();
+    if (!command) return;
+    if (/^(stop listening|stop voice|go quiet|mute)$/i.test(command)) {
+      stopListening();
+      speak("Voice listening is paused. Tap anywhere when you want me to listen again.");
+      return;
+    }
+    if (/^(start listening|listen to me|wake up|hello sabi ?see)$/i.test(command)) {
+      startListening();
+      speak("I'm listening.");
+      return;
+    }
+    if (/\b(repeat|say that again|repeat that)\b/.test(command)) {
+      if (lastDescriptionRef.current) speak(lastDescriptionRef.current);
+      else speak("I haven't described anything yet. Say describe this.");
+      return;
+    }
+    if (stageRef.current === "welcome" || stageRef.current === "error") {
+      startCamera();
+      return;
+    }
+    if (stageRef.current !== "ready" || busyRef.current) return;
+
+    if (/\b(read|read this|read the text|what does it say)\b/.test(command)) {
+      captureAndDescribe("read");
+    } else if (/\b(describe (the )?people|who is here|what are they wearing)\b/.test(command)) {
+      captureAndDescribe("people");
+    } else if (/\b(find|identify|what is this object|identify the object)\b/.test(command)) {
+      captureAndDescribe("objects");
+    } else if (/\b(describe|what is here|what's here|what is in front of me|what can you see|capture|take a picture|look)\b/.test(command)) {
+      captureAndDescribe("scene");
+    } else if (lastImageRef.current) {
+      captureAndDescribe("scene", transcript);
+    } else {
+      speak("You can say describe this, read this, find an object, or ask me what is in front of you.");
+    }
+  }, [captureAndDescribe, speak, startCamera, startListening, stopListening]);
 
   useEffect(() => {
-    // Attempt the greeting on arrival. Browsers may block autoplay until the
-    // first user gesture; the first tap will still start the camera and speak.
+    if (!SpeechRecognition) {
+      setVoiceAvailable(false);
+      return undefined;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = "en-NG";
+    recognition.maxAlternatives = 1;
+    recognition.onstart = () => setListening(true);
+    recognition.onresult = (event) => {
+      const result = event.results[event.results.length - 1];
+      if (result?.isFinal) handleVoiceCommand(result[0].transcript);
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        listeningWantedRef.current = false;
+        setListening(false);
+        setVoiceAvailable(false);
+        setMessage("Microphone access is blocked. You can still tap anywhere to use SabiSee.");
+      }
+    };
+    recognition.onend = () => {
+      setListening(false);
+      // Browsers stop continuous recognition periodically; restart while the app is active.
+      if (listeningWantedRef.current && document.visibilityState === "visible") {
+        window.setTimeout(() => {
+          if (listeningWantedRef.current && document.visibilityState === "visible") {
+            try { recognition.start(); } catch { /* browser is still transitioning */ }
+          }
+        }, 350);
+      }
+    };
+    recognitionRef.current = recognition;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && listeningWantedRef.current) startListening();
+      else if (document.visibilityState !== "visible") {
+        try { recognition.stop(); } catch { /* already stopped */ }
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      listeningWantedRef.current = false;
+      document.removeEventListener("visibilitychange", onVisibility);
+      try { recognition.stop(); } catch { /* already stopped */ }
+      recognitionRef.current = null;
+    };
+  }, [handleVoiceCommand, startListening]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => speak(GREETING), 350);
     return () => {
       window.clearTimeout(timer);
@@ -57,117 +251,22 @@ export default function App() {
     };
   }, [speak]);
 
-  const startCamera = useCallback(async (afterGreeting = false) => {
-    setCurrentStage("starting");
-    setCameraError("");
-    setMessage("Opening your camera. Please allow camera access if your browser asks.");
-    if (!navigator.mediaDevices?.getUserMedia) {
-      const text = "Camera access is not available in this browser. Please open SabiSee using a modern browser and a secure connection.";
-      setCameraError(text);
-      setCurrentStage("error");
-      if (afterGreeting) {
-        pendingSpeechRef.current = text;
-        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(text); }
-      } else speak(text);
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setCurrentStage("ready");
-      if (afterGreeting) {
-        pendingSpeechRef.current = CAMERA_READY;
-        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(CAMERA_READY); }
-      } else speak(CAMERA_READY);
-    } catch (error) {
-      const text = error?.name === "NotAllowedError"
-        ? "Camera permission was not allowed. Please enable camera access for SabiSee in your browser settings, then tap anywhere to try again."
-        : error?.name === "NotFoundError"
-          ? "I couldn't find a camera on this device."
-          : "I couldn't open the camera. Please check your camera permission and try again.";
-      setCameraError(text);
-      setCurrentStage("error");
-      if (afterGreeting) {
-        pendingSpeechRef.current = text;
-        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(text); }
-      } else speak(text);
-    }
-  }, [setCurrentStage, speak]);
-
-  const captureAndDescribe = useCallback(async () => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas || !video.videoWidth) {
-      speak("The camera is still getting ready. Please wait a moment, then tap anywhere again.");
-      return;
-    }
-
-    busyRef.current = true;
-    setCurrentStage("analyzing");
-    setMessage("Taking a picture and understanding what is in front of you.");
-    try {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const context = canvas.getContext("2d");
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const image = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
-
-      const response = await fetch("/api/describe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_base64: image, mode: "scene", detail: "balanced" })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "I couldn't understand that image. Please try again.");
-      const description = data.description || "I couldn't identify enough detail in that picture. Try pointing your camera more directly.";
-      setLastDescription(description);
-      setCurrentStage("narrating");
-      speak(description, () => {
-        setCurrentStage("ready");
-        speak(NEXT_CAPTURE);
-      });
-    } catch (error) {
-      setCurrentStage("ready");
-      speak(error?.message || "Something went wrong while understanding the picture. Tap anywhere to try again.", () => speak(NEXT_CAPTURE));
-    } finally {
-      busyRef.current = false;
-    }
-  }, [setCurrentStage, speak]);
-
   const handleTap = useCallback(() => {
     const current = stageRef.current;
     if (current === "welcome") {
-      greetingActiveRef.current = true;
-      pendingSpeechRef.current = "";
-      speak(GREETING, () => {
-        greetingActiveRef.current = false;
-        const pending = pendingSpeechRef.current;
-        pendingSpeechRef.current = "";
-        if (pending) speak(pending);
-      });
-      startCamera(true);
+      startListening();
+      startCamera();
       return;
     }
     if (current === "error") {
+      startListening();
       startCamera();
       return;
     }
     if (current === "ready" && !busyRef.current) {
-      captureAndDescribe();
+      captureAndDescribe("scene");
     }
-  }, [captureAndDescribe, startCamera]);
+  }, [captureAndDescribe, startCamera, startListening]);
 
   const handleKeyDown = (event) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -185,35 +284,29 @@ export default function App() {
       onKeyDown={handleKeyDown}
       role="application"
       tabIndex={0}
-      aria-label="SabiSee visual assistant. Tap anywhere to start the camera, then tap anywhere to capture and hear a description."
+      aria-label="SabiSee visual assistant. Speak a command or tap anywhere to start, capture, and hear a description."
     >
-      <video
-        ref={videoRef}
-        className={`live-camera ${isCameraActive ? "live-camera--visible" : ""}`}
-        autoPlay
-        muted
-        playsInline
-        aria-hidden="true"
-      />
+      <video ref={videoRef} className={`live-camera ${isCameraActive ? "live-camera--visible" : ""}`} autoPlay muted playsInline aria-hidden="true" />
       <div className="camera-shade" aria-hidden="true" />
       <div className="experience-content">
         <div className="wordmark" aria-label="SabiSee">SabiSee<span>.</span></div>
-        <div className="sound-wave" aria-hidden="true">
+        <div className={`sound-wave ${listening ? "sound-wave--listening" : ""}`} aria-hidden="true">
           <i /><i /><i /><i /><i /><i /><i />
         </div>
         <p className="experience-status" aria-live="polite" aria-atomic="true">{message}</p>
         {stage === "analyzing" && <p className="sub-status">Please hold your camera steady.</p>}
         {stage === "starting" && <p className="sub-status">Waiting for camera permission…</p>}
-        {stage === "narrating" && <p className="sub-status">Listening to your surroundings with you.</p>}
+        {stage === "narrating" && <p className="sub-status">I'll listen again when I'm finished speaking.</p>}
         {cameraError && <p className="error-message" role="alert">{cameraError}</p>}
+        {!voiceAvailable && <p className="sub-status">Voice commands aren't supported here. You can still tap anywhere.</p>}
         <div className="tap-indicator" aria-hidden="true">
           <span className={stage === "analyzing" || stage === "starting" ? "pulse pulse--active" : "pulse"} />
-          <span>{stage === "welcome" ? "TAP TO BEGIN" : stage === "ready" ? "TAP ANYWHERE TO CAPTURE" : stage === "analyzing" ? "UNDERSTANDING" : stage === "narrating" ? "SPEAKING" : stage === "starting" ? "OPENING CAMERA" : "TAP TO TRY AGAIN"}</span>
+          <span>{stage === "welcome" ? "SPEAK OR TAP TO BEGIN" : stage === "ready" ? (listening ? "LISTENING · OR TAP TO CAPTURE" : "TAP ANYWHERE TO CAPTURE") : stage === "analyzing" ? "UNDERSTANDING" : stage === "narrating" ? "SPEAKING" : stage === "starting" ? "OPENING CAMERA" : "SPEAK OR TAP TO TRY AGAIN"}</span>
         </div>
-        <p className="accessibility-note">A simple camera experience, made to be heard.</p>
+        <p className="accessibility-note">Speak naturally or tap anywhere. SabiSee is here to help you understand what you see.</p>
       </div>
       <canvas ref={canvasRef} className="hidden-canvas" />
-      <span className="sr-only">{lastDescription}</span>
+      <span className="sr-only">{lastDescriptionRef.current}</span>
     </main>
   );
 }
