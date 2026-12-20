@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const GREETING = "Welcome to Sa bee see.";
-const START_QUESTION = "Do you want to start Sa bee see now? Say yes, or tap anywhere to begin.";
+const GREETING = "Welcome to sir bee see.";
+const START_QUESTION = "Do you want to start sir bee see now? Say yes, or tap anywhere to begin.";
 const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it. You can also double tap while I am speaking to interrupt me. Then tap or speak to scan again.";
 const NEXT_CAPTURE = "I am ready. Tap once or speak to scan again. You can double tap while I am speaking to interrupt me.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -234,7 +234,7 @@ export default function App() {
       speak("Voice listening is paused. Tap anywhere when you want me to listen again.");
       return;
     }
-    if (/^(start listening|listen to me|wake up|hello sabi ?see)$/i.test(command)) {
+    if (/^(start listening|listen to me|wake up|hello sabi ?see|hello sir bee see)$/i.test(command)) {
       startListening();
       speak("I'm listening.");
       return;
@@ -249,7 +249,7 @@ export default function App() {
       return;
     }
     if (stageRef.current === "confirm") {
-      if (/^(yes|yeah|yep|sure|okay|ok|start|let's go|lets go)$/i.test(command) || /\b(yes|start sabi ?see|let me start)\b/i.test(command)) {
+      if (/^(yes|yeah|yep|sure|okay|ok|start|let's go|lets go)$/i.test(command) || /\b(yes|start sabi ?see|start sir bee see|let me start)\b/i.test(command)) {
         startScanning();
       } else if (/^(no|not now|cancel)$/i.test(command)) {
         speak("Okay. I'll wait. Say yes or tap anywhere whenever you're ready.");
