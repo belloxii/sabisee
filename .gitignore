@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
