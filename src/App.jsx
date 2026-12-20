@@ -12,6 +12,7 @@ export default function App() {
   const streamRef = useRef(null);
   const recognitionRef = useRef(null);
   const utteranceRef = useRef(null);
+  const audioContextRef = useRef(null);
   const listeningWantedRef = useRef(false);
   const busyRef = useRef(false);
   const stageRef = useRef("welcome");
@@ -23,6 +24,7 @@ export default function App() {
   const [cameraError, setCameraError] = useState("");
   const [voiceAvailable, setVoiceAvailable] = useState(Boolean(SpeechRecognition));
   const [listening, setListening] = useState(false);
+  const [capturedImage, setCapturedImage] = useState("");
 
   const setCurrentStage = useCallback((next) => {
     stageRef.current = next;
@@ -39,6 +41,38 @@ export default function App() {
       // The browser may already be starting the recognition service.
     }
   }, []);
+
+  const playReadyBeep = useCallback(() => {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      const audioContext = audioContextRef.current || new AudioContextClass();
+      audioContextRef.current = audioContext;
+      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+      const now = audioContext.currentTime;
+      const gain = audioContext.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.07, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+      gain.connect(audioContext.destination);
+      const oscillator = audioContext.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, now);
+      oscillator.frequency.setValueAtTime(1175, now + 0.095);
+      oscillator.connect(gain);
+      oscillator.start(now);
+      oscillator.stop(now + 0.2);
+    } catch {
+      // Audio cues are optional; voice and tap interaction remain available.
+    }
+  }, []);
+
+  const announceReady = useCallback(() => {
+    speak(NEXT_CAPTURE, () => {
+      playReadyBeep();
+      startListening();
+    });
+  }, [playReadyBeep, speak, startListening]);
 
   const stopListening = useCallback(() => {
     listeningWantedRef.current = false;
@@ -74,7 +108,10 @@ export default function App() {
   const startCamera = useCallback(async () => {
     if (streamRef.current) {
       setCurrentStage("ready");
-      speak(CAMERA_READY);
+      speak(CAMERA_READY, () => {
+        playReadyBeep();
+        startListening();
+      });
       return;
     }
     setCurrentStage("starting");
@@ -98,7 +135,10 @@ export default function App() {
         await videoRef.current.play();
       }
       setCurrentStage("ready");
-      speak(CAMERA_READY);
+      speak(CAMERA_READY, () => {
+        playReadyBeep();
+        startListening();
+      });
     } catch (error) {
       const text = error?.name === "NotAllowedError"
         ? "Camera permission was not allowed. Please enable camera access in your browser settings and try again."
@@ -109,7 +149,7 @@ export default function App() {
       setCurrentStage("error");
       speak(text);
     }
-  }, [setCurrentStage, speak]);
+  }, [playReadyBeep, setCurrentStage, speak, startListening]);
 
   const askToStart = useCallback(() => {
     setCurrentStage("confirm");
@@ -140,8 +180,10 @@ export default function App() {
         canvas.height = video.videoHeight;
         const context = canvas.getContext("2d");
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        image = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+        const capturedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        image = capturedDataUrl.split(",")[1];
         lastImageRef.current = image;
+        setCapturedImage(capturedDataUrl);
       }
       const response = await fetch("/api/describe", {
         method: "POST",
@@ -166,16 +208,18 @@ export default function App() {
       lastDescriptionRef.current = description;
       setCurrentStage("narrating");
       speak(description, () => {
+        setCapturedImage("");
         setCurrentStage("ready");
-        speak(NEXT_CAPTURE);
+        announceReady();
       });
     } catch (error) {
+      setCapturedImage("");
       setCurrentStage("ready");
-      speak(error?.message || "Something went wrong. Please try again.", () => speak(NEXT_CAPTURE));
+      speak(error?.message || "Something went wrong. Please try again.", announceReady);
     } finally {
       busyRef.current = false;
     }
-  }, [setCurrentStage, speak]);
+  }, [announceReady, setCurrentStage, speak]);
 
   const handleVoiceCommand = useCallback((transcript) => {
     const command = transcript.toLowerCase().trim();
@@ -289,6 +333,7 @@ export default function App() {
       window.clearTimeout(timer);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       window.speechSynthesis?.cancel();
+      audioContextRef.current?.close?.().catch?.(() => {});
     };
   }, [askToStart, speak]);
 
@@ -320,7 +365,7 @@ export default function App() {
     }
   };
 
-  const isCameraActive = ["ready", "analyzing", "narrating"].includes(stage);
+
 
   return (
     <main
@@ -331,7 +376,8 @@ export default function App() {
       tabIndex={0}
       aria-label="SabiSee visual assistant. Hear the welcome, say yes or tap to open the scanner, then speak or tap to describe what the camera sees."
     >
-      <video ref={videoRef} className={`live-camera ${isCameraActive ? "live-camera--visible" : ""}`} autoPlay muted playsInline aria-hidden="true" />
+      <video ref={videoRef} className={`live-camera ${stage === "ready" ? "live-camera--visible" : ""}`} autoPlay muted playsInline aria-hidden="true" />
+      {capturedImage && <img className="captured-preview" src={capturedImage} alt="Captured camera preview, held still while SabiSee describes it" />}
       <div className="camera-shade" aria-hidden="true" />
       <div className="experience-content">
         <div className="wordmark" aria-label="SabiSee">SabiSee<span>.</span></div>
