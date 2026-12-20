@@ -5,7 +5,6 @@ import {
   LoaderCircle, ShieldCheck, Settings2
 } from "lucide-react";
 
-const API_URL = "";
 const ACTIONS = [
   { mode: "scene", label: "Describe scene", hint: "Understand what's around you", icon: Eye, primary: true },
   { mode: "objects", label: "Find an object", hint: "Identify something nearby", icon: ScanSearch },
