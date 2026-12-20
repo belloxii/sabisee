@@ -40,11 +40,26 @@ pip install -r requirements.txt
 # Copy .env.example to .env and set GEMINI_API_KEY
 ```
 
-### 2. Start the backend
+### 2. Run the backend for local development
 
-The API serves the production frontend when the frontend has been built into `backend/frontend_dist`. For local frontend development, run Vite separately and use its dev-server proxy only if one is configured; otherwise build the frontend and copy its `dist` output into `backend/frontend_dist`.
+From the `backend` directory, create `.env` from `.env.example` and add your Gemini key, then run:
 
-### 3. Build and run the complete application with Docker
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### 3. Run the frontend for local development
+
+In a second terminal, from the repository root:
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Vite proxies `/health` and `/api` to the local FastAPI server, so the frontend still uses same-origin relative API paths.
+
+### 4. Build and run the complete application with Docker
 
 From the repository root:
 
