@@ -50,7 +50,7 @@ export default function App() {
     try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
     if (!("speechSynthesis" in window)) {
       onEnd?.();
-      if (listeningWantedRef.current) startListening();
+      if (!onEnd && listeningWantedRef.current) startListening();
       return;
     }
     window.speechSynthesis.cancel();
@@ -62,7 +62,7 @@ export default function App() {
     const finish = () => {
       if (utteranceRef.current === utterance) utteranceRef.current = null;
       onEnd?.();
-      if (listeningWantedRef.current) startListening();
+      if (!onEnd && listeningWantedRef.current) startListening();
     };
     utterance.onend = finish;
     utterance.onerror = finish;
