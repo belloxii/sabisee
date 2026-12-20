@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const GREETING = "Welcome to SabiSee.";
-const START_QUESTION = "Do you want to start SabiSee now? Say yes, or tap anywhere to begin.";
-const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it.";
-const NEXT_CAPTURE = "I'm listening. Point your camera somewhere else and say describe this, read this, or ask me a question. You can also tap anywhere.";
+const GREETING = "Welcome to Sa bee see.";
+const START_QUESTION = "Do you want to start Sa bee see now? Say yes, or tap anywhere to begin.";
+const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it. You can also double tap while I am speaking to interrupt me. Then tap or speak to scan again.";
+const NEXT_CAPTURE = "I am ready. Tap once or speak to scan again. You can double tap while I am speaking to interrupt me.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
@@ -25,6 +25,7 @@ export default function App() {
   const [voiceAvailable, setVoiceAvailable] = useState(Boolean(SpeechRecognition));
   const [listening, setListening] = useState(false);
   const [capturedImage, setCapturedImage] = useState("");
+  const lastTapAtRef = useRef(0);
 
   const setCurrentStage = useCallback((next) => {
     stageRef.current = next;
@@ -341,7 +342,18 @@ export default function App() {
   }, [askToStart, speak]);
 
   const handleTap = useCallback(() => {
+    const now = Date.now();
+    const isDoubleTap = now - lastTapAtRef.current < 420;
+    lastTapAtRef.current = now;
     const current = stageRef.current;
+    if (current === "narrating" && isDoubleTap) {
+      window.speechSynthesis?.cancel();
+      utteranceRef.current = null;
+      setCapturedImage("");
+      setCurrentStage("ready");
+      speak("Okay, I stopped speaking. Tap once or speak to scan again.");
+      return;
+    }
     if (current === "welcome") {
       // If launch speech was blocked, the first gesture unlocks the welcome
       // and spoken confirmation. It does not skip the confirmation step.
@@ -359,7 +371,7 @@ export default function App() {
       startListening();
       captureAndDescribe("scene");
     }
-  }, [askToStart, captureAndDescribe, speak, startScanning]);
+  }, [askToStart, captureAndDescribe, setCurrentStage, speak, startScanning]);
 
   const handleKeyDown = (event) => {
     if (event.key === "Enter" || event.key === " ") {
