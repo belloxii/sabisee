@@ -1,4 +1,4 @@
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 const PROMPTS = {
@@ -20,14 +20,56 @@ const json = (statusCode, payload) => ({
   body: JSON.stringify(payload)
 });
 
+function classifyProviderError(status, providerMessage = "") {
+  const message = providerMessage.toLowerCase();
+  if (status === 401 || status === 403 || /api key|permission|not authorized|unauthorized/.test(message)) {
+    return {
+      code: "GEMINI_AUTH_ERROR",
+      detail: "Gemini rejected the API key or the key does not have permission. Check GEMINI_API_KEY in Netlify environment variables."
+    };
+  }
+  if (status === 404 || /model.*not found|not supported|does not exist/.test(message)) {
+    return {
+      code: "GEMINI_MODEL_ERROR",
+      detail: `Gemini could not access model "${MODEL}". Set GEMINI_MODEL to a model enabled for your API key (recommended default: gemini-3.8-flash), then redeploy.`
+    };
+  }
+  if (status === 429 || /quota|rate.?limit|resource exhausted/.test(message)) {
+    return {
+      code: "GEMINI_QUOTA_ERROR",
+      detail: "Gemini rate limit or quota reached. Check your Google AI Studio usage and billing, then try again later."
+    };
+  }
+  if (status === 400) {
+    return {
+      code: "GEMINI_REQUEST_ERROR",
+      detail: "Gemini rejected the image request. Try capturing the image again. If this continues, check the function logs for the provider error."
+    };
+  }
+  if (status >= 500) {
+    return {
+      code: "GEMINI_UPSTREAM_ERROR",
+      detail: "Gemini is temporarily unavailable. Please try again shortly."
+    };
+  }
+  return {
+    code: "GEMINI_UNKNOWN_ERROR",
+    detail: "The Gemini request failed. Check the Netlify function logs for its diagnostic code."
+  };
+}
+
 export async function handler(event) {
   if (event.httpMethod !== "POST") {
-    return json(405, { detail: "Method not allowed. Use POST." });
+    return json(405, { code: "METHOD_NOT_ALLOWED", detail: "Method not allowed. Use POST." });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return json(503, { detail: "The AI service is not configured. Add GEMINI_API_KEY to your Netlify environment variables." });
+    console.error("[SabiSee] GEMINI_API_KEY is missing from the Netlify Function runtime.");
+    return json(503, {
+      code: "MISSING_GEMINI_API_KEY",
+      detail: "The AI service is not configured. Add GEMINI_API_KEY to Netlify environment variables, enable the Functions scope, and redeploy."
+    });
   }
 
   let payload;
@@ -37,21 +79,21 @@ export async function handler(event) {
       : event.body || "";
     payload = JSON.parse(rawBody);
   } catch {
-    return json(400, { detail: "The request body is not valid JSON." });
+    return json(400, { code: "INVALID_JSON", detail: "The request body is not valid JSON." });
   }
 
   const { image_base64, mode = "scene", detail = "balanced", question = "" } = payload || {};
   if (typeof image_base64 !== "string" || image_base64.length < 100) {
-    return json(400, { detail: "A valid image is required." });
+    return json(400, { code: "INVALID_IMAGE", detail: "A valid image is required." });
   }
   if (!Object.hasOwn(PROMPTS, mode)) {
-    return json(400, { detail: "The requested visual mode is not supported." });
+    return json(400, { code: "INVALID_MODE", detail: "The requested visual mode is not supported." });
   }
   if (!Object.hasOwn(DETAIL, detail)) {
-    return json(400, { detail: "The requested detail level is not supported." });
+    return json(400, { code: "INVALID_DETAIL", detail: "The requested detail level is not supported." });
   }
   if (typeof question !== "string" || question.length > 500) {
-    return json(400, { detail: "The follow-up question must be 500 characters or fewer." });
+    return json(400, { code: "INVALID_QUESTION", detail: "The follow-up question must be 500 characters or fewer." });
   }
 
   let imageData = image_base64;
@@ -61,15 +103,15 @@ export async function handler(event) {
     mimeType = dataUrl[1];
     imageData = dataUrl[2];
   } else if (imageData.startsWith("data:")) {
-    return json(400, { detail: "Only JPEG, PNG, or WebP images are supported." });
+    return json(400, { code: "UNSUPPORTED_IMAGE_TYPE", detail: "Only JPEG, PNG, or WebP images are supported." });
   }
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageData) || imageData.length % 4 !== 0) {
-    return json(400, { detail: "The image data is invalid." });
+    return json(400, { code: "INVALID_IMAGE_DATA", detail: "The image data is invalid." });
   }
 
   const imageBuffer = Buffer.from(imageData, "base64");
   if (!imageBuffer.length || imageBuffer.length > MAX_IMAGE_BYTES) {
-    return json(413, { detail: "The image is too large. Please capture another image." });
+    return json(413, { code: "IMAGE_TOO_LARGE", detail: "The image is too large. Please capture another image." });
   }
 
   const prompt = [
@@ -84,16 +126,19 @@ export async function handler(event) {
 
   try {
     const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
         body: JSON.stringify({
           contents: [{
             role: "user",
             parts: [
               { text: prompt },
-              { inline_data: { mime_type: mimeType, data: imageData } }
+              { inlineData: { mimeType, data: imageData } }
             ]
           }],
           generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
@@ -103,12 +148,17 @@ export async function handler(event) {
 
     const result = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      const message = upstream.status === 429
-        ? "The AI service is busy. Please wait a moment and try again."
-        : upstream.status === 400
-          ? "The image could not be processed. Please capture another image."
-          : "The visual assistant is temporarily unavailable. Please try again.";
-      return json(upstream.status === 429 ? 429 : 502, { detail: message });
+      const providerMessage = result?.error?.message || "";
+      const diagnostic = classifyProviderError(upstream.status, providerMessage);
+      // Log only status, model and provider diagnostic; never log keys or image content.
+      console.error("[SabiSee] Gemini request failed", {
+        status: upstream.status,
+        model: MODEL,
+        providerCode: result?.error?.status || result?.error?.code || "UNKNOWN",
+        providerMessage: String(providerMessage).slice(0, 300),
+        diagnosticCode: diagnostic.code
+      });
+      return json(diagnostic.code === "GEMINI_QUOTA_ERROR" ? 429 : 502, diagnostic);
     }
 
     const description = (result.candidates?.[0]?.content?.parts || [])
@@ -117,10 +167,23 @@ export async function handler(event) {
       .trim();
 
     if (!description) {
-      return json(502, { detail: "SabiSee could not produce a description. Please try another image." });
+      const reason = result.promptFeedback?.blockReason || result.candidates?.[0]?.finishReason || "NO_TEXT";
+      console.warn("[SabiSee] Gemini returned no description", { model: MODEL, reason });
+      return json(502, {
+        code: "EMPTY_GEMINI_RESPONSE",
+        detail: "Gemini did not return a description for this image. Try another image or adjust the camera."
+      });
     }
     return json(200, { description, mode, model: MODEL });
-  } catch {
-    return json(502, { detail: "The visual assistant is temporarily unavailable. Please try again." });
+  } catch (error) {
+    console.error("[SabiSee] Gemini network/runtime error", {
+      name: error?.name || "Error",
+      message: String(error?.message || "Unknown error").slice(0, 300),
+      model: MODEL
+    });
+    return json(502, {
+      code: "GEMINI_NETWORK_ERROR",
+      detail: "SabiSee could not reach Gemini. Please check the function logs and try again."
+    });
   }
 }
