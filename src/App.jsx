@@ -16,6 +16,7 @@ export default function App() {
   const stageRef = useRef("welcome");
   const lastImageRef = useRef("");
   const lastDescriptionRef = useRef("");
+  const greetingSpokenRef = useRef(false);
   const [stage, setStage] = useState("welcome");
   const [message, setMessage] = useState(GREETING);
   const [cameraError, setCameraError] = useState("");
@@ -243,19 +244,38 @@ export default function App() {
   }, [handleVoiceCommand, startListening]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => speak(GREETING), 350);
+    const timer = window.setTimeout(() => {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const greeting = new SpeechSynthesisUtterance(GREETING);
+      greeting.lang = "en-NG";
+      greeting.rate = 0.94;
+      greeting.pitch = 1;
+      greeting.onend = () => { greetingSpokenRef.current = true; };
+      window.speechSynthesis.speak(greeting);
+    }, 350);
     return () => {
       window.clearTimeout(timer);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       window.speechSynthesis?.cancel();
     };
-  }, [speak]);
+  }, []);
 
   const handleTap = useCallback(() => {
     const current = stageRef.current;
     if (current === "welcome") {
-      startListening();
-      startCamera();
+      // If autoplay was blocked, the first user gesture unlocks speech.
+      // Speak the greeting before opening the camera so the camera-ready
+      // announcement does not interrupt the welcome message.
+      const begin = () => {
+        startListening();
+        startCamera();
+      };
+      if (!greetingSpokenRef.current && "speechSynthesis" in window) {
+        speak(GREETING, begin);
+      } else {
+        begin();
+      }
       return;
     }
     if (current === "error") {
