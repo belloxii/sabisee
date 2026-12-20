@@ -6,6 +6,9 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -15,11 +18,16 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
+limiter = Limiter(key_func=get_remote_address, default_limits=["30/minute"])
+
 app = FastAPI(
     title="SabiSee API",
     description="Visual understanding API for the SabiSee accessibility assistant.",
     version="1.0.0",
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 allowed_origins = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 app.add_middleware(
@@ -58,7 +66,8 @@ def health():
 
 
 @app.post("/api/describe")
-def describe(request: DescribeRequest):
+@limiter.limit("10/minute")
+def describe(request: DescribeRequest, request_context=None):
     if client is None:
         raise HTTPException(status_code=503, detail="The AI service is not configured. Add GEMINI_API_KEY to the backend environment.")
     try:
