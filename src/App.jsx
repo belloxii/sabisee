@@ -9,6 +9,8 @@ export default function App() {
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const utteranceRef = useRef(null);
+  const greetingActiveRef = useRef(false);
+  const pendingSpeechRef = useRef("");
   const busyRef = useRef(false);
   const stageRef = useRef("welcome");
   const [stage, setStage] = useState("welcome");
@@ -55,7 +57,7 @@ export default function App() {
     };
   }, [speak]);
 
-  const startCamera = useCallback(async () => {
+  const startCamera = useCallback(async (afterGreeting = false) => {
     setCurrentStage("starting");
     setCameraError("");
     setMessage("Opening your camera. Please allow camera access if your browser asks.");
@@ -82,7 +84,10 @@ export default function App() {
         await videoRef.current.play();
       }
       setCurrentStage("ready");
-      speak(CAMERA_READY);
+      if (afterGreeting) {
+        pendingSpeechRef.current = CAMERA_READY;
+        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(CAMERA_READY); }
+      } else speak(CAMERA_READY);
     } catch (error) {
       const text = error?.name === "NotAllowedError"
         ? "Camera permission was not allowed. Please enable camera access for SabiSee in your browser settings, then tap anywhere to try again."
@@ -91,7 +96,10 @@ export default function App() {
           : "I couldn't open the camera. Please check your camera permission and try again.";
       setCameraError(text);
       setCurrentStage("error");
-      speak(text);
+      if (afterGreeting) {
+        pendingSpeechRef.current = text;
+        if (!greetingActiveRef.current) { pendingSpeechRef.current = ""; speak(text); }
+      } else speak(text);
     }
   }, [setCurrentStage, speak]);
 
@@ -137,7 +145,19 @@ export default function App() {
 
   const handleTap = useCallback(() => {
     const current = stageRef.current;
-    if (current === "welcome" || current === "error") {
+    if (current === "welcome") {
+      greetingActiveRef.current = true;
+      pendingSpeechRef.current = "";
+      speak(GREETING, () => {
+        greetingActiveRef.current = false;
+        const pending = pendingSpeechRef.current;
+        pendingSpeechRef.current = "";
+        if (pending) speak(pending);
+      });
+      startCamera(true);
+      return;
+    }
+    if (current === "error") {
       startCamera();
       return;
     }
