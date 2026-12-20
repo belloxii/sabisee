@@ -88,7 +88,7 @@ def describe(request: Request, payload: DescribeRequest):
         "Do not claim that a route is safe, that an object is safe to touch or consume, or that a person is a specific individual. "
         "Do not invent details. State uncertainty clearly. Do not provide medical diagnosis. "
         f"{PROMPTS[payload.mode]} {DETAIL[payload.detail]} "
-        + (f"The user's follow-up question is: {payload.question}. Answer it using only what can reasonably be seen in this image." if request.question else "")
+        + (f"The user's follow-up question is: {payload.question}. Answer it using only what can reasonably be seen in this image." if payload.question else "")
     )
 
     try:
@@ -106,7 +106,7 @@ def describe(request: Request, payload: DescribeRequest):
         description = (response.text or "").strip()
         if not description:
             raise HTTPException(status_code=502, detail="SabiSee could not produce a description. Please try another image.")
-        return {"description": description, "mode": request.mode, "model": MODEL}
+        return {"description": description, "mode": payload.mode, "model": MODEL}
     except HTTPException:
         raise
     except Exception:
