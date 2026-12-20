@@ -97,7 +97,8 @@ export default function App() {
     utterance.pitch = 1;
     utteranceRef.current = utterance;
     const finish = () => {
-      if (utteranceRef.current === utterance) utteranceRef.current = null;
+      if (utteranceRef.current !== utterance) return;
+      utteranceRef.current = null;
       onEnd?.();
       if (!onEnd && listeningWantedRef.current) startListening();
     };
