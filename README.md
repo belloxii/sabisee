@@ -8,14 +8,12 @@ SabiSee helps blind and visually impaired people access visual information throu
 
 - Mobile-first responsive web interface
 - Browser camera access with rear-camera preference on phones
-- Scene descriptions and object identification
-- Reading printed text, signs, and documents
-- Visible, non-sensitive descriptions of people
-- Spoken AI responses with repeat and stop controls
-- Voice follow-up questions about the most recently captured image (browser support varies)
-- Typed follow-up questions
-- Adjustable response detail and text size
-- High contrast, large touch targets, keyboard focus states, and screen-reader labels
+- Voice-first welcome and camera guidance
+- Tap-anywhere interaction: first tap opens the camera; every next tap captures a view
+- Automatic spoken scene descriptions, followed by a spoken prompt to capture again
+- Rear-camera preference on phones and a live camera preview
+- High-contrast, minimal interface with keyboard activation and screen-reader announcements
+- No menus, mode selection, or typing required for the core capture-and-narrate flow
 - Gemini API key kept on the backend
 
 ## Architecture
@@ -93,11 +91,11 @@ Voice input uses the browser Speech Recognition API, which is not supported cons
 
 ## Accessibility and safety
 
-- Keep primary actions obvious and reachable.
+- Keep the core flow voice-first and operable with a tap anywhere; Enter and Space also activate it.
 - Use screen-reader labels, live announcements, and visible keyboard focus.
-- Support larger text and strong contrast.
-- Speak concise descriptions and let users interrupt or repeat them.
-- Ask permission before camera access; capture only when the user chooses an action.
+- Use large, high-contrast text and simple spoken prompts.
+- Speak each description and then invite the user to tap anywhere for another capture.
+- Ask permission before camera access; the first user tap starts the camera and each later tap captures an image.
 - Describe people only through visible, non-sensitive details. Do not infer identity or sensitive attributes.
 - Never represent the app as a replacement for a cane, guide dog, orientation and mobility training, or trusted assistance. AI descriptions can be incomplete or wrong.
 
