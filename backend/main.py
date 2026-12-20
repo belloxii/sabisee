@@ -5,13 +5,13 @@ from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
+from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
 API_KEY = os.getenv("GEMINI_API_KEY")
@@ -28,16 +28,6 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-
-allowed_origins = os.getenv("ALLOWED_ORIGINS", "*").split(",")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization"],
-)
-
 
 class DescribeRequest(BaseModel):
     image_base64: str = Field(min_length=100, max_length=12_000_000)
@@ -111,3 +101,9 @@ def describe(request: Request, payload: DescribeRequest):
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="The visual assistant is temporarily unavailable. Please try again.")
+
+
+# Serve the built React application from the same origin as the API.
+FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "frontend_dist")
+if os.path.isdir(FRONTEND_DIR):
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
