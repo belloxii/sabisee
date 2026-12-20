@@ -264,6 +264,7 @@ export default function App() {
       return;
     }
     if (current === "ready" && !busyRef.current) {
+      startListening();
       captureAndDescribe("scene");
     }
   }, [captureAndDescribe, startCamera, startListening]);
