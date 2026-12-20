@@ -5,7 +5,7 @@ import {
   LoaderCircle, ShieldCheck, Settings2
 } from "lucide-react";
 
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const API_URL = "";
 const ACTIONS = [
   { mode: "scene", label: "Describe scene", hint: "Understand what's around you", icon: Eye, primary: true },
   { mode: "objects", label: "Find an object", hint: "Identify something nearby", icon: ScanSearch },
@@ -32,8 +32,7 @@ export default function App() {
   const [apiStatus, setApiStatus] = useState("checking");
 
   useEffect(() => {
-    if (!API_URL) { setApiStatus("missing"); return; }
-    fetch(`${API_URL}/health`).then(r => r.ok ? r.json() : Promise.reject())
+    fetch("/health").then(r => r.ok ? r.json() : Promise.reject())
       .then(data => setApiStatus(data.ai_configured ? "ready" : "unconfigured"))
       .catch(() => setApiStatus("offline"));
   }, []);
@@ -108,13 +107,13 @@ export default function App() {
   };
 
   const askWithImage = async (question) => {
-    if (!API_URL || !latestImageRef.current) {
+    if (!latestImageRef.current) {
       announce("First connect the AI service and capture an image.");
       return;
     }
     setBusy(true);
     try {
-      const response = await fetch(`${API_URL}/api/describe`, {
+      const response = await fetch("/api/describe", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: latestImageRef.current, mode: lastMode, detail, question })
       });
@@ -127,7 +126,7 @@ export default function App() {
 
   const analyze = async (mode) => {
     if (!cameraOn) { announce("Please start the camera first."); return; }
-    if (!API_URL) { announce("The camera is ready, but the AI service is not connected. Add the VITE_API_URL setting."); return; }
+    
     setBusy(true);
     setLastMode(mode);
     window.speechSynthesis?.cancel();
@@ -187,8 +186,7 @@ export default function App() {
 
   const apiLabel = {
     checking: "Checking AI service…", ready: "AI service connected",
-    unconfigured: "AI key not configured", offline: "AI service unreachable",
-    missing: "AI service URL missing"
+    unconfigured: "AI key not configured", offline: "AI service unreachable"
   }[apiStatus];
 
   return (
