@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "SabiSee",
+    "slug": "sabisee",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "sabisee",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "SabiSee uses your camera to describe your surroundings and read text aloud.",
+        "NSMicrophoneUsageDescription": "SabiSee uses your microphone when you ask a question by voice."
+      }
+    },
+    "android": {
+      "permissions": ["CAMERA", "RECORD_AUDIO", "VIBRATE"],
+      "adaptiveIcon": {
+        "backgroundColor": "#101827"
+      }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow SabiSee to use your camera to describe what is around you."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow SabiSee to listen when you ask a question.",
+          "speechRecognitionPermission": "Allow SabiSee to convert your voice into a question."
+        }
+      ]
+    ]
+  }
+}
