@@ -185,7 +185,7 @@ export default function App() {
         lastImageRef.current = image;
         setCapturedImage(capturedDataUrl);
       }
-      const response = await fetch("/api/describe", {
+      const response = await fetch("/.netlify/functions/describe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: image, mode, detail: "balanced", question })
@@ -198,7 +198,7 @@ export default function App() {
         const isHtml = /^\s*<!doctype html|^\s*<html/i.test(responseText);
         if (isHtml) {
           throw new Error(
-            `SabiSee's API returned a webpage instead of data (HTTP ${response.status}). The /api/describe function is not being reached. Please check your Netlify Functions deployment and redirects.`
+            `SabiSee's API returned a webpage instead of data (HTTP ${response.status}). The Netlify describe function is not being reached. Please check that the latest Netlify deployment includes the describe function.`
           );
         }
         throw new Error(`The server returned an unreadable response (HTTP ${response.status}). Please try again.`);
