@@ -148,7 +148,19 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: image, mode, detail: "balanced", question })
       });
-      const data = await response.json();
+      const responseText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        const isHtml = /^\s*<!doctype html|^\s*<html/i.test(responseText);
+        if (isHtml) {
+          throw new Error(
+            `SabiSee's API returned a webpage instead of data (HTTP ${response.status}). The deployed /api/describe endpoint is not being reached. Please check that the latest backend deployment has finished.`
+          );
+        }
+        throw new Error(`The server returned an unreadable response (HTTP ${response.status}). Please try again.`);
+      }
       if (!response.ok) throw new Error(data.detail || "I couldn't understand that image. Please try again.");
       const description = data.description || "I couldn't identify enough detail in that picture. Please point your camera more directly.";
       lastDescriptionRef.current = description;
