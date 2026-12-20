@@ -34,7 +34,7 @@ SabiSee helps blind and visually impaired people access visual information throu
    - Functions directory: `netlify/functions`
 4. In **Site configuration → Environment variables**, add:
    - `GEMINI_API_KEY` — required; your Google AI Studio Gemini API key.
-   - `GEMINI_MODEL` — optional; defaults to `gemini-2.5-flash`.
+   - `GEMINI_MODEL` — optional; defaults to `gemini-3.8-flash`.
 5. Trigger a new deploy. Open the deployed site over HTTPS and allow camera access.
 
 Do not create a `VITE_GEMINI_API_KEY` variable. Never put the Gemini key in frontend code or any variable prefixed with `VITE_`.
@@ -82,11 +82,11 @@ A successful response contains:
 {
   "description": "A spoken description of the image.",
   "mode": "scene",
-  "model": "gemini-2.5-flash"
+  "model": "gemini-3.8-flash"
 }
 ```
 
-The API validates the request, limits image payload size, calls Gemini from the server-side function, and returns JSON errors without exposing the upstream API key or raw provider errors.
+The API validates the request, limits image payload size, calls Gemini from the server-side function, and returns actionable, sanitized error messages. Detailed provider diagnostics are written to Netlify Function logs without logging API keys or image content.
 
 ## Camera and microphone permissions
 
