@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const GREETING = "Welcome to sir bee see.";
-const START_QUESTION = "Do you want to start sir bee see now? Say yes, or tap anywhere to begin.";
+const GREETING = "Welcome to SabiSee.";
+const START_QUESTION = "Do you want to start SabiSee now? Say yes, or tap anywhere to begin.";
 const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it. You can also double tap while I am speaking to interrupt me. Then tap or speak to scan again.";
 const NEXT_CAPTURE = "I am ready. Tap once or speak to scan again. You can double tap while I am speaking to interrupt me.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -54,7 +54,7 @@ export default function App() {
       const now = audioContext.currentTime;
       const gain = audioContext.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.35, now + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
       gain.connect(audioContext.destination);
       const oscillator = audioContext.createOscillator();
@@ -76,6 +76,7 @@ export default function App() {
   }, []);
 
   const speak = useCallback((text, onEnd) => {
+    const spokenText = text.replace(/SabiSee/gi, "sir bee see");
     const isScanResponse = stageRef.current === "narrating";
     instructionSpeakingRef.current = !isScanResponse;
     setMessage(text);
@@ -88,9 +89,9 @@ export default function App() {
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = "en-NG";
-    utterance.rate = 0.94;
+    utterance.rate = 1.06;
     utterance.pitch = 1;
     utteranceRef.current = utterance;
     const finish = () => {
