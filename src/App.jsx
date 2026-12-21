@@ -14,6 +14,7 @@ export default function App() {
   const utteranceRef = useRef(null);
   const audioContextRef = useRef(null);
   const listeningWantedRef = useRef(false);
+  const instructionSpeakingRef = useRef(false);
   const busyRef = useRef(false);
   const stageRef = useRef("welcome");
   const lastImageRef = useRef("");
@@ -34,7 +35,7 @@ export default function App() {
 
   const startListening = useCallback(() => {
     const recognition = recognitionRef.current;
-    if (!recognition || listeningWantedRef.current) return;
+    if (!recognition || listeningWantedRef.current || instructionSpeakingRef.current) return;
     listeningWantedRef.current = true;
     try {
       recognition.start();
@@ -53,7 +54,7 @@ export default function App() {
       const now = audioContext.currentTime;
       const gain = audioContext.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.07, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
       gain.connect(audioContext.destination);
       const oscillator = audioContext.createOscillator();
@@ -75,10 +76,13 @@ export default function App() {
   }, []);
 
   const speak = useCallback((text, onEnd) => {
+    const isScanResponse = stageRef.current === "narrating";
+    instructionSpeakingRef.current = !isScanResponse;
     setMessage(text);
     // Pause recognition while SabiSee speaks so it does not interpret its own voice as a command.
     try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
     if (!("speechSynthesis" in window)) {
+      instructionSpeakingRef.current = false;
       onEnd?.();
       if (!onEnd && listeningWantedRef.current) startListening();
       return;
@@ -92,6 +96,7 @@ export default function App() {
     const finish = () => {
       if (utteranceRef.current !== utterance) return;
       utteranceRef.current = null;
+      instructionSpeakingRef.current = false;
       onEnd?.();
       if (!onEnd && listeningWantedRef.current) startListening();
     };
@@ -227,6 +232,7 @@ export default function App() {
   }, [announceReady, setCurrentStage, speak]);
 
   const handleVoiceCommand = useCallback((transcript) => {
+    if (instructionSpeakingRef.current) return;
     const command = transcript.toLowerCase().trim();
     if (!command) return;
     if (/^(stop listening|stop voice|go quiet|mute)$/i.test(command)) {
@@ -290,7 +296,7 @@ export default function App() {
     recognition.onstart = () => setListening(true);
     recognition.onresult = (event) => {
       const result = event.results[event.results.length - 1];
-      if (result?.isFinal) handleVoiceCommand(result[0].transcript);
+      if (result?.isFinal && !instructionSpeakingRef.current) handleVoiceCommand(result[0].transcript);
     };
     recognition.onerror = (event) => {
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
@@ -303,9 +309,9 @@ export default function App() {
     recognition.onend = () => {
       setListening(false);
       // Browsers stop continuous recognition periodically; restart while the app is active.
-      if (listeningWantedRef.current && document.visibilityState === "visible") {
+      if (listeningWantedRef.current && !instructionSpeakingRef.current && document.visibilityState === "visible") {
         window.setTimeout(() => {
-          if (listeningWantedRef.current && document.visibilityState === "visible") {
+          if (listeningWantedRef.current && !instructionSpeakingRef.current && document.visibilityState === "visible") {
             try { recognition.start(); } catch { /* browser is still transitioning */ }
           }
         }, 350);
@@ -347,6 +353,7 @@ export default function App() {
     const isDoubleTap = now - lastTapAtRef.current < 420;
     lastTapAtRef.current = now;
     const current = stageRef.current;
+    if (instructionSpeakingRef.current) return;
     if (current === "narrating" && isDoubleTap) {
       window.speechSynthesis?.cancel();
       utteranceRef.current = null;
