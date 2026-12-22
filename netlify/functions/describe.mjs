@@ -1,7 +1,7 @@
 const CONFIGURED_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 // Accept either a bare model ID or Google's "models/<id>" form in Netlify config.
 // The REST endpoint below adds "/models/" itself, so normalize to the bare ID.
-const MODEL = CONFIGURED_MODEL.trim().replace(/^models\\//, "").replace(/:generateContent$/, "").trim();
+const MODEL = CONFIGURED_MODEL.trim().replace(/^models\//, "").replace(/:generateContent$/, "").trim();
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 const PROMPTS = {
