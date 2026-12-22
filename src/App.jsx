@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const GREETING = "Welcome to SabiSee.";
-const INTRODUCTION = "I am your visual assistant. I can help you understand your surroundings, identify objects, and read text using your camera. You can tap anywhere or speak to ask me to scan something. After a scan, you can ask follow-up questions about what I described without taking another picture. While I am speaking, double tap anywhere to interrupt me.";
-const START_QUESTION = "Do you want to start SabiSee now? Say yes, or tap anywhere to begin.";
-const CAMERA_READY = "Your camera is open. Point it at something and say scan, or tap anywhere to capture it. After I describe it, you can ask me follow-up questions without taking another picture. Say scan or tap anywhere to look at something new. Double tap while I am speaking to interrupt me.";
-const NEXT_CAPTURE = "You can ask me questions about what I just described, or tap anywhere or say scan to look at something new. Double tap while I am speaking to interrupt me.";
+const INTRODUCTION = "Say start or tap anywhere to begin.";
+const START_QUESTION = "Say start or tap anywhere to begin.";
+const CAMERA_READY = "Your camera is open. You can tap anywhere to scan something or ask me a question. Double-tap anywhere while I am speaking to interrupt me.";
+const NEXT_CAPTURE = "You can ask a follow-up question about this scan, or say scan or tap anywhere to look at something else.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
@@ -343,10 +343,7 @@ export default function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      speak(GREETING, () => {
-        greetingSpokenRef.current = true;
-        speak(INTRODUCTION, askToStart);
-      });
+      speak(GREETING, askToStart);
     }, 350);
     return () => {
       window.clearTimeout(timer);
@@ -376,10 +373,7 @@ export default function App() {
     if (current === "welcome") {
       // If launch speech was blocked, the first gesture unlocks the welcome
       // and spoken confirmation. It does not skip the confirmation step.
-      speak(GREETING, () => {
-        greetingSpokenRef.current = true;
-        speak(INTRODUCTION, askToStart);
-      });
+      speak(GREETING, askToStart);
       return;
     }
     if (current === "confirm" || current === "error") {
