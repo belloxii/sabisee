@@ -1,3 +1,6 @@
+const CONFIGURED_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const MODEL = CONFIGURED_MODEL.trim().replace(/^models\\//, "").replace(/:generateContent$/, "").trim();
+
 export async function handler() {
   return {
     statusCode: 200,
@@ -6,7 +9,7 @@ export async function handler() {
       status: "ok",
       service: "sabisee-netlify-functions",
       ai_configured: Boolean(process.env.GEMINI_API_KEY),
-      model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+      model: MODEL
     })
   };
 }
