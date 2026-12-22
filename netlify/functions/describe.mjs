@@ -1,4 +1,4 @@
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 const PROMPTS = {
@@ -31,7 +31,7 @@ function classifyProviderError(status, providerMessage = "") {
   if (status === 404 || /model.*not found|not supported|does not exist/.test(message)) {
     return {
       code: "GEMINI_MODEL_ERROR",
-      detail: `Gemini could not access model "${MODEL}". Set GEMINI_MODEL to a model enabled for your API key (recommended default: gemini-3.8-flash), then redeploy.`
+      detail: `Gemini could not access model "${MODEL}". Set GEMINI_MODEL to a model enabled for your API key (recommended default: gemini-3.5-flash-lite), then redeploy.`
     };
   }
   if (status === 429 || /quota|rate.?limit|resource exhausted/.test(message)) {
