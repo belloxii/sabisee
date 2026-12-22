@@ -1,5 +1,5 @@
 const CONFIGURED_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const MODEL = CONFIGURED_MODEL.trim().replace(/^models\\//, "").replace(/:generateContent$/, "").trim();
+const MODEL = CONFIGURED_MODEL.trim().replace(/^models\//, "").replace(/:generateContent$/, "").trim();
 
 export async function handler() {
   return {
