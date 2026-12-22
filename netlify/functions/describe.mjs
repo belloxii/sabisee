@@ -139,16 +139,27 @@ export async function handler(event) {
     let upstream;
     let result = {};
     let receivedJson = false;
-    // Retry a single time for transient Gemini/server gateway failures.
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      upstream = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: requestBody
-      });
+    const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
+    const maxAttempts = 4;
+
+    // Retry transient throttling and upstream failures with exponential backoff.
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25000);
+      try {
+        upstream = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: requestBody,
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
       const responseText = await upstream.text();
       try {
         result = JSON.parse(responseText);
@@ -162,8 +173,21 @@ export async function handler(event) {
           model: MODEL
         });
       }
-      if (upstream.ok || ![500, 502, 503, 504].includes(upstream.status) || attempt === 1) break;
-      await new Promise((resolve) => setTimeout(resolve, 450));
+
+      if (upstream.ok || !retryableStatuses.has(upstream.status) || attempt === maxAttempts - 1) break;
+
+      const retryAfter = Number(upstream.headers.get("retry-after"));
+      const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 10000)
+        : Math.min(700 * (2 ** attempt), 5600);
+      console.warn("[SabiSee] Retrying temporary Gemini failure", {
+        status: upstream.status,
+        attempt: attempt + 1,
+        nextAttempt: attempt + 2,
+        delayMs: backoffMs,
+        model: MODEL
+      });
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
     }
 
     if (!upstream.ok) {
