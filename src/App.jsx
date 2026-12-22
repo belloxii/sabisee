@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const GREETING = "Welcome to SabiSee.";
+const INTRODUCTION = "I am your visual assistant. I can help you understand your surroundings, identify objects, and read text using your camera. You can tap anywhere or speak to ask me to scan something. After a scan, you can ask follow-up questions about what I described without taking another picture. While I am speaking, double tap anywhere to interrupt me.";
 const START_QUESTION = "Do you want to start SabiSee now? Say yes, or tap anywhere to begin.";
-const CAMERA_READY = "Your camera is open. Point it at anything and say describe this, or tap anywhere to capture it. You can also double tap while I am speaking to interrupt me. Then tap or speak to scan again.";
-const NEXT_CAPTURE = "I am ready. Tap once or speak to scan again. You can double tap while I am speaking to interrupt me.";
+const CAMERA_READY = "Your camera is open. Point it at something and say scan, or tap anywhere to capture it. After I describe it, you can ask me follow-up questions without taking another picture. Say scan or tap anywhere to look at something new. Double tap while I am speaking to interrupt me.";
+const NEXT_CAPTURE = "You can ask me questions about what I just described, or tap anywhere or say scan to look at something new. Double tap while I am speaking to interrupt me.";
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
@@ -344,7 +345,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       speak(GREETING, () => {
         greetingSpokenRef.current = true;
-        askToStart();
+        speak(INTRODUCTION, askToStart);
       });
     }, 350);
     return () => {
@@ -366,7 +367,10 @@ export default function App() {
       utteranceRef.current = null;
       setCapturedImage("");
       setCurrentStage("ready");
-      speak("Okay, I stopped speaking. Tap once or speak to scan again.");
+      speak("Okay, I stopped speaking. You can ask a question about the last scan, or tap once or say scan to look at something new.", () => {
+        playReadyBeep();
+        startListening();
+      });
       return;
     }
     if (current === "welcome") {
