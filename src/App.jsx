@@ -272,7 +272,7 @@ export default function App() {
     if (stageRef.current !== "ready" || busyRef.current) return;
 
     // Explicit requests to scan/capture again always use a fresh frame.
-    const requestsNewScan = /\\b(scan again|another scan|take another picture|capture again|look at this|look at that|new picture|new scan)\\b/.test(command);
+    const requestsNewScan = /\b(scan again|another scan|take another picture|capture again|look at this|look at that|new picture|new scan)\b/.test(command);
     if (lastImageRef.current && !requestsNewScan) {
       // Once a scan exists, ordinary questions are treated as follow-ups
       // about that same image and the assistant's previous description.
@@ -280,11 +280,11 @@ export default function App() {
       return;
     }
 
-    const mode = /\\b(read|what is written|what does it say|text on|read the|book|page|label|sign|document)\\b/.test(command)
+    const mode = /\b(read|what is written|what does it say|text on|read the|book|page|label|sign|document)\b/.test(command)
       ? "read"
-      : /\\b(people|person|who is|what are they wearing|describe the person)\\b/.test(command)
+      : /\b(people|person|who is|what are they wearing|describe the person)\b/.test(command)
         ? "people"
-        : /\\b(find|identify|which object|what object|model|brand|make of|how much|price|cost|what is this)\\b/.test(command)
+        : /\b(find|identify|which object|what object|model|brand|make of|how much|price|cost|what is this)\b/.test(command)
           ? "objects"
           : "scene";
     captureAndDescribe(mode, transcript);
