@@ -133,7 +133,7 @@ export async function handler(event) {
           { inlineData: { mimeType, data: imageData } }
         ]
       }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
+      generationConfig: { maxOutputTokens: 500 }
     });
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
     let upstream;
