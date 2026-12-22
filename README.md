@@ -19,7 +19,7 @@ SabiSee helps blind and visually impaired people access visual information throu
 
 - **Frontend:** React 18 and Vite
 - **Serverless API:** Netlify Functions (Node.js)
-- **Vision model:** Gemini 2.5 Flash by default; configurable with `GEMINI_MODEL`
+- **Vision model:** Gemini 3.5 Flash-Lite by default; configurable with `GEMINI_MODEL`
 - **API route:** `POST /api/describe` is rewritten to the `describe` Netlify Function
 - **Health route:** `GET /health` is rewritten to the `health` Netlify Function
 - **Deployment:** One GitHub repository, one Netlify site, one origin. No FastAPI service or separate backend hosting is required.
@@ -34,7 +34,7 @@ SabiSee helps blind and visually impaired people access visual information throu
    - Functions directory: `netlify/functions`
 4. In **Site configuration → Environment variables**, add:
    - `GEMINI_API_KEY` — required; your Google AI Studio Gemini API key.
-   - `GEMINI_MODEL` — optional; defaults to `gemini-3.8-flash`.
+   - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
 5. Trigger a new deploy. Open the deployed site over HTTPS and allow camera access.
 
 Do not create a `VITE_GEMINI_API_KEY` variable. Never put the Gemini key in frontend code or any variable prefixed with `VITE_`.
@@ -82,7 +82,7 @@ A successful response contains:
 {
   "description": "A spoken description of the image.",
   "mode": "scene",
-  "model": "gemini-3.8-flash"
+  "model": "gemini-3.5-flash-lite"
 }
 ```
 
