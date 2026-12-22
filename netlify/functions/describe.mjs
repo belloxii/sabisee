@@ -41,9 +41,12 @@ function classifyProviderError(status, providerMessage = "") {
     };
   }
   if (status === 400) {
+    const safeProviderMessage = String(providerMessage || "No additional details were returned.")
+      .replace(/[\\r\\n\\t]+/g, " ")
+      .slice(0, 240);
     return {
       code: "GEMINI_REQUEST_ERROR",
-      detail: "Gemini rejected the image request. Try capturing the image again. If this continues, check the function logs for the provider error."
+      detail: `Gemini rejected the request: ${safeProviderMessage}`
     };
   }
   if (status >= 500) {
