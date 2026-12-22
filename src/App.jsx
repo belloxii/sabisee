@@ -172,7 +172,7 @@ export default function App() {
     startCamera();
   }, [startCamera, startListening]);
 
-  const captureAndDescribe = useCallback(async (mode = "scene", question = "") => {
+  const captureAndDescribe = useCallback(async (mode = "scene", question = "", useLastScan = false) => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (busyRef.current) return;
@@ -185,20 +185,23 @@ export default function App() {
     setCurrentStage("analyzing");
     setMessage("Looking at the image and preparing your answer.");
     try {
-      // Always use the current camera view so each spoken request is answered
-      // from what the user is pointing at now, not a stale earlier image.
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const context = canvas.getContext("2d");
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const capturedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
-      const image = capturedDataUrl.split(",")[1];
-      lastImageRef.current = image;
-      setCapturedImage(capturedDataUrl);
+      let image = useLastScan ? lastImageRef.current : "";
+      if (!image) {
+        // New scans use the current camera view. Follow-up questions reuse the
+        // image from the previous scan so the conversation stays grounded.
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const capturedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        image = capturedDataUrl.split(",")[1];
+        lastImageRef.current = image;
+        setCapturedImage(capturedDataUrl);
+      }
       const response = await fetch("/.netlify/functions/describe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_base64: image, mode, detail: "balanced", question })
+        body: JSON.stringify({ image_base64: image, mode, detail: "balanced", question, previous_description: useLastScan ? lastDescriptionRef.current : "" })
       });
       const responseText = await response.text();
       let data;
@@ -268,13 +271,20 @@ export default function App() {
     }
     if (stageRef.current !== "ready" || busyRef.current) return;
 
-    // Handle natural spoken questions instead of requiring exact command phrases.
-    // Send the user's words with a fresh image so Gemini can answer the actual request.
-    const mode = /\b(read|what is written|what does it say|text on|read the|book|page|label|sign|document)\b/.test(command)
+    // Explicit requests to scan/capture again always use a fresh frame.
+    const requestsNewScan = /\\b(scan again|another scan|take another picture|capture again|look at this|look at that|new picture|new scan)\\b/.test(command);
+    if (lastImageRef.current && !requestsNewScan) {
+      // Once a scan exists, ordinary questions are treated as follow-ups
+      // about that same image and the assistant's previous description.
+      captureAndDescribe("scene", transcript, true);
+      return;
+    }
+
+    const mode = /\\b(read|what is written|what does it say|text on|read the|book|page|label|sign|document)\\b/.test(command)
       ? "read"
-      : /\b(people|person|who is|what are they wearing|describe the person)\b/.test(command)
+      : /\\b(people|person|who is|what are they wearing|describe the person)\\b/.test(command)
         ? "people"
-        : /\b(find|identify|which object|what object|model|brand|make of|how much|price|cost|what is this)\b/.test(command)
+        : /\\b(find|identify|which object|what object|model|brand|make of|how much|price|cost|what is this)\\b/.test(command)
           ? "objects"
           : "scene";
     captureAndDescribe(mode, transcript);
