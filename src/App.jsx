@@ -378,7 +378,7 @@ export default function App() {
       // and spoken confirmation. It does not skip the confirmation step.
       speak(GREETING, () => {
         greetingSpokenRef.current = true;
-        askToStart();
+        speak(INTRODUCTION, askToStart);
       });
       return;
     }
@@ -390,7 +390,7 @@ export default function App() {
       startListening();
       captureAndDescribe("scene");
     }
-  }, [askToStart, captureAndDescribe, setCurrentStage, speak, startScanning]);
+  }, [askToStart, captureAndDescribe, playReadyBeep, setCurrentStage, speak, startListening, startScanning]);
 
   const handleKeyDown = (event) => {
     if (event.key === "Enter" || event.key === " ") {
