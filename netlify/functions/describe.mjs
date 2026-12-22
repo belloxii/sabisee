@@ -88,7 +88,7 @@ export async function handler(event) {
     return json(400, { code: "INVALID_JSON", detail: "The request body is not valid JSON." });
   }
 
-  const { image_base64, mode = "scene", detail = "balanced", question = "" } = payload || {};
+  const { image_base64, mode = "scene", detail = "balanced", question = "", previous_description = "" } = payload || {};
   if (typeof image_base64 !== "string" || image_base64.length < 100) {
     return json(400, { code: "INVALID_IMAGE", detail: "A valid image is required." });
   }
@@ -100,6 +100,9 @@ export async function handler(event) {
   }
   if (typeof question !== "string" || question.length > 500) {
     return json(400, { code: "INVALID_QUESTION", detail: "The follow-up question must be 500 characters or fewer." });
+  }
+  if (typeof previous_description !== "string" || previous_description.length > 2000) {
+    return json(400, { code: "INVALID_CONTEXT", detail: "The previous scan context is invalid." });
   }
 
   let imageData = image_base64;
@@ -129,7 +132,8 @@ export async function handler(event) {
     "Do not claim that a route is safe, that an object is safe to touch or consume, or that a person is a specific individual.",
     PROMPTS[mode],
     DETAIL[detail],
-    question ? `The user's follow-up question is: ${question}. Answer it using only what can reasonably be seen in this image.` : ""
+    previous_description ? `Your previous description of this same image was: "${previous_description}". Use it as conversation context, but correct it if the image does not support it.` : "",
+    question ? `The user's question is: ${question}. Answer it in context of the current image and previous description, using only details supported by the image. If the answer is not visible or cannot be determined, say so clearly.` : ""
   ].filter(Boolean).join(" ");
 
   try {
