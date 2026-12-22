@@ -181,21 +181,20 @@ export default function App() {
       return;
     }
     busyRef.current = true;
+    stopListening();
     setCurrentStage("analyzing");
     setMessage("Looking at the image and preparing your answer.");
     try {
-      let image = lastImageRef.current;
-      // A fresh capture is used for new visual commands; follow-up questions reuse the last image.
-      if (!question || !image) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const context = canvas.getContext("2d");
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const capturedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
-        image = capturedDataUrl.split(",")[1];
-        lastImageRef.current = image;
-        setCapturedImage(capturedDataUrl);
-      }
+      // Always use the current camera view so each spoken request is answered
+      // from what the user is pointing at now, not a stale earlier image.
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const capturedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      const image = capturedDataUrl.split(",")[1];
+      lastImageRef.current = image;
+      setCapturedImage(capturedDataUrl);
       const response = await fetch("/.netlify/functions/describe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -230,7 +229,7 @@ export default function App() {
     } finally {
       busyRef.current = false;
     }
-  }, [announceReady, setCurrentStage, speak]);
+  }, [announceReady, setCurrentStage, speak, stopListening]);
 
   const handleVoiceCommand = useCallback((transcript) => {
     if (instructionSpeakingRef.current) return;
@@ -269,19 +268,16 @@ export default function App() {
     }
     if (stageRef.current !== "ready" || busyRef.current) return;
 
-    if (/\b(read|read this|read the text|what does it say)\b/.test(command)) {
-      captureAndDescribe("read");
-    } else if (/\b(describe (the )?people|who is here|what are they wearing)\b/.test(command)) {
-      captureAndDescribe("people");
-    } else if (/\b(find|identify|what is this object|identify the object)\b/.test(command)) {
-      captureAndDescribe("objects");
-    } else if (/\b(describe|what is here|what's here|what is in front of me|what can you see|capture|take a picture|look)\b/.test(command)) {
-      captureAndDescribe("scene");
-    } else if (lastImageRef.current) {
-      captureAndDescribe("scene", transcript);
-    } else {
-      speak("You can say describe this, read this, find an object, or ask me what is in front of you.");
-    }
+    // Handle natural spoken questions instead of requiring exact command phrases.
+    // Send the user's words with a fresh image so Gemini can answer the actual request.
+    const mode = /\b(read|what is written|what does it say|text on|read the|book|page|label|sign|document)\b/.test(command)
+      ? "read"
+      : /\b(people|person|who is|what are they wearing|describe the person)\b/.test(command)
+        ? "people"
+        : /\b(find|identify|which object|what object|model|brand|make of|how much|price|cost|what is this)\b/.test(command)
+          ? "objects"
+          : "scene";
+    captureAndDescribe(mode, transcript);
   }, [askToStart, captureAndDescribe, speak, startCamera, startListening, startScanning, stopListening]);
 
   useEffect(() => {
